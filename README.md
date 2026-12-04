@@ -1,5 +1,3 @@
-**README.md**
-
 # Strider
 
 Strider is a Discord bot that answers questions in one channel from a cleared set of markdown documents. It never posts a reply that has not passed its checks. It runs on the owner's own machine, so it is offline whenever that machine is off.
