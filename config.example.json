@@ -1,0 +1,26 @@
+{
+  "channelId": "000000000000000000",
+  "allow": [
+    { "id": "000000000000000001", "name": "Owner", "kind": "human", "owner": true }
+  ],
+  "limits": { "questionsPerHour": 6, "maxMessageChars": 1500, "botTurnCap": 4, "historyMessages": 5 },
+  "timing": {
+    "holdingAfterMinutes": 120,
+    "approvalEscalateMinutes": 15,
+    "quietStartHour": 22,
+    "quietEndHour": 7,
+    "utcOffsetHours": -7
+  },
+  "urgentMarker": "URGENT:",
+  "statePath": "state",
+  "hooks": {
+    "screen": { "command": ["node", "examples/stub-hook.mjs", "screen"], "timeoutSeconds": 60 },
+    "gate": { "command": ["node", "examples/stub-hook.mjs", "gate"], "timeoutSeconds": 60 },
+    "draft": { "command": ["node", "examples/stub-hook.mjs", "draft"], "timeoutSeconds": 900 }
+  },
+  "corpus": {
+    "sets": [
+      { "name": "docs", "sourceLabel": "the public docs", "path": "docs", "cleared": true }
+    ]
+  }
+}

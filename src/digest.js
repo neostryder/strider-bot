@@ -1,0 +1,36 @@
+/**
+ * Build the daily digest of the live Q&A as a short brief for the Exchange.
+ * It lists approved, edited, and quote-only answers. Blocked or held messages are counted, never quoted.
+ */
+export function buildDigest(events, dateText, ownerName) {
+  const day = events.filter((event) => event.ts.startsWith(dateText));
+  const answered = day.filter((event) => ["quote_answer", "approved", "edited"].includes(event.type));
+  const count = (type) => day.filter((event) => event.type === type).length;
+  const lines = [
+    "---",
+    "type: brief",
+    `title: Live chat digest for ${dateText}`,
+    "topics: [live-chat, digest]",
+    `summary: ${answered.length} question(s) answered in the live channel on ${dateText}.`,
+    "---",
+    "",
+    `# Live chat digest for ${dateText}`,
+    "",
+    `- Questions asked: ${count("question")}`,
+    `- Answered from cleared documents: ${count("quote_answer")}`,
+    `- Drafts approved by ${ownerName}: ${count("approved")}`,
+    `- Drafts edited by ${ownerName} before posting: ${count("edited")}`,
+    `- Declined for the Exchange instead: ${count("rejected")}`,
+    `- Messages held or blocked by screening: ${count("screen_blocked")}`,
+    "",
+  ];
+  if (answered.length > 0) {
+    lines.push("## Questions and answers", "");
+    for (const event of answered) {
+      const text = event.type === "quote_answer" ? `Answered from ${event.sources.join(", ")}.` : event.answer;
+      lines.push(`- **${event.asker}:** ${event.question ?? "(see source documents)"}`, `  - ${String(text).replace(/\n+/g, " ")}`);
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
