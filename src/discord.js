@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits, ModalBuilder,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits, ModalBuilder,
   Partials, TextInputBuilder, TextInputStyle,
 } from "discord.js";
 import { decide } from "./intake.js";
@@ -35,10 +35,11 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
   }
 
   const io = {
-    async post(ref, text) {
+    async post(ref, text, file) {
       const channel = await client.channels.fetch(ref.channelId);
       const reply = ref.messageId ? { reply: { messageReference: ref.messageId, failIfNotExists: false } } : {};
-      await sendAll(channel, text, { first: reply });
+      const files = file ? { files: [new AttachmentBuilder(Buffer.from(file.text, "utf8"), { name: file.name })] } : {};
+      await sendAll(channel, text, { first: { ...reply, ...files } });
     },
     typing(ref) {
       let channel;
@@ -68,7 +69,8 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
       const header = `${pending.urgent ? "URGENT. " : ""}${pending.asker} asked in the Exchange channel:`;
       const files = pending.files?.length ? `\nAttached: ${pending.files.join(", ")}` : "";
       const link = pending.ref.url ? `\n${pending.ref.url}` : "";
-      const body = `${header}\n> ${pending.question.replace(/\n/g, "\n> ")}${files}${link}\n\nDraft answer:\n${pending.draft}`;
+      const document = pending.document ? `\n\n--- ${pending.document.name} ---\n${pending.document.text}` : "";
+      const body = `${header}\n> ${pending.question.replace(/\n/g, "\n> ")}${files}${link}\n\nDraft answer:\n${pending.draft}${document}`;
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`approve:${pending.id}`).setLabel("Approve").setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(`edit:${pending.id}`).setLabel("Edit").setStyle(ButtonStyle.Primary),

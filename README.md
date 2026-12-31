@@ -30,6 +30,12 @@ These steps apply in both approval modes:
 - Strider messages the owner only when a reply is held, because the draft hook asked for it or the gate failed, or when drafting fails. The channel is then told that the owner will answer and that the question was passed on.
 - Quiet hours, paging, and the 120 minute follow-up do not apply.
 
+## Long answers
+
+A reply is always one Discord message. For a longer answer, the draft hook can return a document to attach, as `"file": {"name": "something.md", "text": "..."}` beside `"text"`. The gate hook reads the reply and the document together, and in "always" approval mode the owner's DM shows the document too.
+
+If a reply is too long for one message and has no document, Strider posts its opening paragraph, then the line "The full answer is in the attached file.", and attaches the whole reply as `answer.md`. A file name that is not a plain `.md` name is replaced by `answer.md`, and a document over 200,000 characters is dropped.
+
 ## Attachments
 
 A question can carry up to 4 attachments of up to 8,000,000 bytes each. A mention with only an attachment counts as a question. A question with an attachment always goes to a draft and never gets the instant quote reply.
@@ -70,7 +76,7 @@ Strider calls the draft hook in a loop, up to `searchRounds` times per question.
 
 The hook prints one of these:
 
-- `{"text"}`: the drafted answer.
+- `{"text"}`: the drafted answer. An optional `"file": {"name", "text"}` beside it is attached to the reply as a document.
 - `{"hold": "reason"}`: a request to hold the reply for the owner.
 - `{"search": ["query", ...], "state": anything}`: a request for more passages. Strider searches the corpus, adds the passages it finds with their surrounding text, and calls the hook again with them.
 
@@ -137,4 +143,4 @@ The launcher restarts the bot after a crash with a growing delay and keeps logs 
 
 ## Tests
 
-`pnpm test` runs 68 tests with Node's built-in test runner.
+`pnpm test` runs 72 tests with Node's built-in test runner.

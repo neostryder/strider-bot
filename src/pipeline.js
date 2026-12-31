@@ -3,13 +3,15 @@ import { join } from "node:path";
 import { loadAttachments } from "./attachments.js";
 import { gateReply } from "./gate.js";
 import { runHook } from "./hooks.js";
+import { fitReply, readFile } from "./longreply.js";
 import { inQuietHours } from "./quiet.js";
 import { answerFromQuotes, verifyQuotes } from "./quote.js";
 import { screenMessage } from "./screen.js";
 
 /**
  * The answering pipeline. `io` supplies two functions:
- *   post(ref, text)    posts a message in the thread the question came from
+ *   post(ref, text, file)  posts a message in the thread the question came from, with an optional
+ *                          { name, text } document attached
  *   notifyOwner(text)  tells the owner something that needs attention
  *   typing(ref)        optional; shows that a reply is coming and returns a function that stops it
  * `approver.request(pending)` asks the owner to approve a draft.
@@ -58,7 +60,8 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     if (quoted && verifyQuotes(corpus, quoted.passages)) {
       const gate = await gateReply(config, quoted.reply, "quote", question);
       if (gate.ok) {
-        await io.post(ref, quoted.reply);
+        const reply = fitReply(quoted.reply);
+        await io.post(ref, reply.text, reply.file);
         store.log("quote_answer", { asker: asker.name, question, sources: quoted.sources });
         return { status: "answered", route: "quote" };
       }
@@ -106,7 +109,9 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
         ? result.search.filter((q) => typeof q === "string" && q.trim()).slice(0, config.limits.searchesPerRound)
         : [];
       if (queries.length === 0 || final) {
-        return { text: typeof result.text === "string" ? result.text.trim() : "", rounds: round };
+        return {
+          text: typeof result.text === "string" ? result.text.trim() : "", file: readFile(result.file), rounds: round,
+        };
       }
       state = result.state;
       collect(queries, context);
@@ -134,7 +139,7 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     let gate;
     try {
       drafted = await draftReply({ asker, question, history, attachments });
-      if (drafted.text) gate = await gateReply(config, drafted.text, "draft", question);
+      if (drafted.text) gate = await gateReply(config, whole(drafted.text, drafted.file), "draft", question);
     } catch (error) {
       store.log("draft_failed", { asker: asker.name, reason: error.message });
       return giveUp(ref, asker, question, `Drafting failed: ${error.message}`, { status: "draft_failed" });
@@ -158,14 +163,17 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
         { status: "gate_failed", route: "draft" });
     }
 
+    const reply = fitReply(draft, drafted.file);
     if (autonomous) {
-      await io.post(ref, draft);
-      store.log("answered", { asker: asker.name, question, answer: draft, rounds: drafted.rounds });
+      await io.post(ref, reply.text, reply.file);
+      store.log("answered", {
+        asker: asker.name, question, answer: whole(draft, drafted.file), rounds: drafted.rounds, file: reply.file?.name,
+      });
       return { status: "answered", route: "draft" };
     }
 
     const pending = {
-      id: randomUUID(), ref, asker: asker.name, question, draft, urgent, quiet,
+      id: randomUUID(), ref, asker: asker.name, question, draft: reply.text, document: reply.file, urgent, quiet,
       files: attachments.map((item) => item.name),
       createdAt: now().toISOString(), followedUp: false,
     };
@@ -173,6 +181,11 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     store.log("draft_created", { id: pending.id, asker: asker.name, urgent, quiet });
     await approver.request(pending);
     return { status: "pending", id: pending.id };
+  }
+
+  /** Everything a reply would disclose, for the gate and the log. */
+  function whole(text, file) {
+    return file ? `${text}\n\n${file.text}` : text;
   }
 
   /** The question is left to the owner: say so to the asker and pass it on. */
@@ -195,7 +208,7 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     if (!pending) return { status: "unknown" };
 
     if (decision.action === "approve") {
-      await io.post(pending.ref, pending.draft);
+      await io.post(pending.ref, pending.draft, pending.document);
       store.removePending(id);
       await clearPage(pending);
       store.log("approved", { id, asker: pending.asker, question: pending.question, answer: pending.draft });
@@ -211,7 +224,8 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
         await io.notifyOwner(`Your edit did not pass the gate: ${gate.reasons.join("; ")}. The draft is still waiting.`);
         return { status: "gate_failed" };
       }
-      await io.post(pending.ref, text);
+      const reply = fitReply(text);
+      await io.post(pending.ref, reply.text, reply.file);
       store.removePending(id);
       await clearPage(pending);
       store.addTaught({ question: pending.question, answer: text, taughtAt: now().toISOString() });
