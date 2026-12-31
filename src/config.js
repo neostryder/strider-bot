@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 
 const DEFAULTS = {
-  limits: { questionsPerHour: 6, maxMessageChars: 1500, botTurnCap: 4, historyMessages: 5 },
+  limits: {
+    questionsPerHour: 6, maxMessageChars: 1500, botTurnCap: 4, historyMessages: 5,
+    maxPagesPerDay: 6, maxAttachments: 4, maxAttachmentBytes: 8_000_000, maxAttachmentChars: 20_000,
+  },
   timing: {
     holdingAfterMinutes: 120,
     approvalEscalateMinutes: 15,
@@ -56,6 +59,7 @@ export function parseConfig(raw) {
       draft: validateHook(hooks.draft, "draft", false),
       approve: validateHook(hooks.approve, "approve", false),
       digest: validateHook(hooks.digest, "digest", false),
+      ocr: validateHook(hooks.ocr, "ocr", false),
     },
     corpus: Array.isArray(raw.corpus?.sets) ? raw.corpus.sets : [],
   };

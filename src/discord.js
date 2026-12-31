@@ -52,7 +52,9 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
   const approver = {
     async request(pending) {
       const header = `${pending.urgent ? "URGENT. " : ""}${pending.asker} asked in the Exchange channel:`;
-      const body = `${header}\n> ${pending.question.replace(/\n/g, "\n> ")}\n\nDraft answer:\n${pending.draft}`;
+      const files = pending.files?.length ? `\nAttached: ${pending.files.join(", ")}` : "";
+      const link = pending.ref.url ? `\n${pending.ref.url}` : "";
+      const body = `${header}\n> ${pending.question.replace(/\n/g, "\n> ")}${files}${link}\n\nDraft answer:\n${pending.draft}`;
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`approve:${pending.id}`).setLabel("Approve").setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(`edit:${pending.id}`).setLabel("Edit").setStyle(ButtonStyle.Primary),
@@ -95,6 +97,7 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
     const verdict = decide({
       channelId: message.channelId, authorId: message.author.id, authorIsBot: message.author.bot,
       content: message.content, mentionsBot, repliesToBot, history,
+      attachmentCount: message.attachments.size,
     }, { config, limiter, paused: store.isPaused() });
 
     if (verdict.action === "ignore") {
@@ -109,7 +112,10 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
 
     await getPipeline().handleQuestion({
       asker: verdict.asker, question: verdict.question, urgent: verdict.urgent,
-      ref: { channelId: message.channelId, messageId: message.id },
+      ref: { channelId: message.channelId, messageId: message.id, url: message.url },
+      attachments: [...message.attachments.values()].map(({ url, name, size, contentType }) => ({
+        url, name, size, contentType,
+      })),
       history: history.map(({ name, text }) => ({ name, text })),
     });
   }

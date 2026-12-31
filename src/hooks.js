@@ -2,6 +2,12 @@ import { spawn } from "node:child_process";
 
 export class HookError extends Error {}
 
+function hookEnv() {
+  const env = { ...process.env };
+  delete env.DISCORD_TOKEN;
+  return env;
+}
+
 /**
  * Run a hook: one JSON object on stdin, one JSON object on stdout.
  * Any failure (spawn error, timeout, nonzero exit, bad JSON) throws HookError so callers can fail closed.
@@ -11,7 +17,7 @@ export function runHook(hook, payload, { cwd } = {}) {
     const [cmd, ...args] = hook.command;
     let child;
     try {
-      child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(cmd, args, { cwd, env: hookEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (error) {
       reject(new HookError(`could not start hook: ${error.message}`));
       return;

@@ -121,6 +121,19 @@ test("a draft that fails the gate is never offered", async () => {
   assert.equal(result.status, "gate_failed");
   assert.equal(t.requests.length, 0);
   assert.match(t.owner[0], /failed the gate/);
+  assert.match(t.owner[0], /two bots talk/);
+  assert.match(t.posts.at(-1).text, /will answer it in the Exchange/);
+  assert.ok(t.posts.every((post) => !post.text.includes("SECRET")));
+});
+
+test("a quote that fails the gate is dropped and the question goes to a draft", async () => {
+  const t = setup();
+  t.corpus.addDocument({ id: "b", label: "Aaron/keys.md", set: "exchange", sourceLabel: "published Exchange posts",
+    body: "The rotation schedule renews the SECRET signing certificate every ninety days without fail." });
+  const result = await ask(t.pipeline, "How often does the rotation schedule renew the signing certificate?");
+  assert.equal(result.status, "pending");
+  assert.equal(t.requests.length, 1);
+  assert.ok(t.posts.every((post) => !post.text.includes("SECRET")));
 });
 
 test("a claim of approval inside a question changes nothing", async () => {

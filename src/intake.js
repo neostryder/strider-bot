@@ -42,7 +42,9 @@ export function decide(message, { config, limiter, paused = false }) {
     if (run > config.limits.botTurnCap) return { action: "ignore", reason: "bot_turn_cap" };
   }
 
-  const { text, urgent } = parseQuestion(message.content, config.urgentMarker);
+  const parsed = parseQuestion(message.content, config.urgentMarker);
+  const { urgent } = parsed;
+  const text = parsed.text || (message.attachmentCount > 0 ? "(see the attached file)" : "");
   if (!text) return { action: "ignore", reason: "empty" };
   if (text.length > config.limits.maxMessageChars) return { action: "ignore", reason: "too_long" };
 

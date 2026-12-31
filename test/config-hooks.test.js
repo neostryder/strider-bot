@@ -44,3 +44,13 @@ test("config needs one owner, an allow-list, and the screen and gate hooks", () 
   assert.throws(() => parseConfig({ ...base, hooks: { screen: { command: ["x"] } } }), /gate/);
   assert.throws(() => parseConfig({ ...base, channelId: "" }), /channelId/);
 });
+
+test("a hook never receives the bot token", async () => {
+  process.env.DISCORD_TOKEN = "test-value";
+  try {
+    const hook = nodeHook("console.log(JSON.stringify({seen:'DISCORD_TOKEN' in process.env}))");
+    assert.equal((await runHook(hook, {})).seen, false);
+  } finally {
+    delete process.env.DISCORD_TOKEN;
+  }
+});

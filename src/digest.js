@@ -1,9 +1,15 @@
+/** Events logged after the previous digest, or in the last day when there has been none. */
+export function eventsSince(events, sinceIso, now) {
+  const since = sinceIso ? Date.parse(sinceIso) : now.getTime() - 86_400_000;
+  return events.filter((event) => Date.parse(event.ts) > since && Date.parse(event.ts) <= now.getTime());
+}
+
 /**
  * Build the daily digest of the live Q&A as a short brief for the Exchange.
  * It lists approved, edited, and quote-only answers. Blocked or held messages are counted, never quoted.
  */
 export function buildDigest(events, dateText, ownerName) {
-  const day = events.filter((event) => event.ts.startsWith(dateText));
+  const day = events;
   const answered = day.filter((event) => ["quote_answer", "approved", "edited"].includes(event.type));
   const count = (type) => day.filter((event) => event.type === type).length;
   const lines = [
