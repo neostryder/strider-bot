@@ -4,6 +4,7 @@ const DEFAULTS = {
   limits: {
     questionsPerHour: 6, maxMessageChars: 1500, botTurnCap: 4, historyMessages: 5,
     maxPagesPerDay: 6, maxAttachments: 4, maxAttachmentBytes: 8_000_000, maxAttachmentChars: 20_000,
+    searchRounds: 3, searchesPerRound: 6, passagesPerSearch: 8, passageChars: 1600, maxContextChars: 60_000,
   },
   timing: {
     holdingAfterMinutes: 120,
@@ -44,9 +45,15 @@ export function parseConfig(raw) {
   }
   const owners = [...allowMap.values()].filter((entry) => entry.owner);
   if (owners.length !== 1) throw new Error("config: exactly one allow entry must have owner: true");
+  const approval = raw.approval ?? "always";
+  if (approval !== "always" && approval !== "flagged") throw new Error('config: approval must be "always" or "flagged"');
   const hooks = raw.hooks ?? {};
+  if (approval === "flagged" && !hooks.draft) throw new Error('config: approval "flagged" needs hooks.draft');
   return {
     channelId: requireString(raw.channelId, "channelId"),
+    approval,
+    quotes: raw.quotes !== false,
+    screenHumanText: raw.screenHumanText !== false,
     allow: allowMap,
     owner: owners[0],
     limits: { ...DEFAULTS.limits, ...(raw.limits ?? {}) },

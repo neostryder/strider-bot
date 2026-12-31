@@ -3,6 +3,9 @@
   "allow": [
     { "id": "000000000000000001", "name": "Owner", "kind": "human", "owner": true }
   ],
+  "approval": "always",
+  "quotes": true,
+  "screenHumanText": true,
   "limits": { "questionsPerHour": 6, "maxMessageChars": 1500, "botTurnCap": 4, "historyMessages": 5, "maxPagesPerDay": 6, "maxAttachments": 4 },
   "timing": {
     "holdingAfterMinutes": 120,

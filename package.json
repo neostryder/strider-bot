@@ -1,7 +1,7 @@
 {
   "name": "strider",
   "version": "0.1.0",
-  "description": "A Discord bot that answers questions from a cleared knowledge set, with human approval for anything it writes.",
+  "description": "A Discord bot that answers questions in one channel, drawing on a cleared set of markdown documents.",
   "type": "module",
   "private": true,
   "engines": {

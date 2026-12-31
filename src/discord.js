@@ -40,6 +40,20 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
       const reply = ref.messageId ? { reply: { messageReference: ref.messageId, failIfNotExists: false } } : {};
       await sendAll(channel, text, { first: reply });
     },
+    typing(ref) {
+      let channel;
+      const send = async () => {
+        try {
+          channel ??= await client.channels.fetch(ref.channelId);
+          await channel.sendTyping();
+        } catch {
+          // The indicator is cosmetic, so a failure to show it is ignored.
+        }
+      };
+      send();
+      const timer = setInterval(send, 8_000);
+      return () => clearInterval(timer);
+    },
     async notifyOwner(text) {
       try {
         await sendAll(await ownerUser(), text);

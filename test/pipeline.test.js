@@ -71,7 +71,7 @@ test("overnight a normal question gets the morning message and an urgent one doe
   assert.equal(u.requests[0].urgent, true);
 });
 
-test("approving posts the draft with the approval note", async () => {
+test("approving posts the draft as written", async () => {
   const t = setup();
   await ask(t.pipeline, "What happens when two bots talk to each other?");
   const id = t.requests[0].id;
@@ -79,7 +79,7 @@ test("approving posts the draft with the approval note", async () => {
   assert.equal(result.status, "approved");
   const last = t.posts.at(-1).text;
   assert.match(last, /Draft answer to:/);
-  assert.match(last, /Draft approved by Aaron\.$/);
+  assert.doesNotMatch(last, /approved/i);
   assert.equal(t.store.pending.size, 0);
 });
 
@@ -122,7 +122,7 @@ test("a draft that fails the gate is never offered", async () => {
   assert.equal(t.requests.length, 0);
   assert.match(t.owner[0], /failed the gate/);
   assert.match(t.owner[0], /two bots talk/);
-  assert.match(t.posts.at(-1).text, /will answer it in the Exchange/);
+  assert.match(t.posts.at(-1).text, /I have passed your question on/);
   assert.ok(t.posts.every((post) => !post.text.includes("SECRET")));
 });
 

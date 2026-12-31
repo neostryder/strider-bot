@@ -6,11 +6,11 @@ export function eventsSince(events, sinceIso, now) {
 
 /**
  * Build the daily digest of the live Q&A as a short brief for the Exchange.
- * It lists approved, edited, and quote-only answers. Blocked or held messages are counted, never quoted.
+ * It lists every answer that was posted. Blocked or held messages are counted, never quoted.
  */
 export function buildDigest(events, dateText, ownerName) {
   const day = events;
-  const answered = day.filter((event) => ["quote_answer", "approved", "edited"].includes(event.type));
+  const answered = day.filter((event) => ["quote_answer", "answered", "approved", "edited"].includes(event.type));
   const count = (type) => day.filter((event) => event.type === type).length;
   const lines = [
     "---",
@@ -24,6 +24,8 @@ export function buildDigest(events, dateText, ownerName) {
     "",
     `- Questions asked: ${count("question")}`,
     `- Answered from cleared documents: ${count("quote_answer")}`,
+    `- Answered without review: ${count("answered")}`,
+    `- Passed to ${ownerName} to answer: ${count("held_for_owner")}`,
     `- Drafts approved by ${ownerName}: ${count("approved")}`,
     `- Drafts edited by ${ownerName} before posting: ${count("edited")}`,
     `- Declined for the Exchange instead: ${count("rejected")}`,

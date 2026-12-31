@@ -47,32 +47,54 @@ export class Corpus {
   constructor() {
     this.docs = new Map();
     this.passages = [];
-    this.df = new Map();
+    this.postings = null;
     this.avgLen = 0;
   }
 
   addDocument({ id, label, set, sourceLabel, body, indexExtra = "" }) {
     this.docs.set(id, { id, label, set, sourceLabel, body });
+    let cursor = 0;
+    let previous = null;
     for (const text of splitPassages(body)) {
-      this.passages.push({ docId: id, label, set, sourceLabel, text, tokens: tokenize(`${text} ${indexExtra}`) });
+      const start = body.indexOf(text, cursor);
+      cursor = start + text.length;
+      const passage = { docId: id, label, set, sourceLabel, text, start, indexExtra, previous, next: null };
+      if (previous) previous.next = passage;
+      previous = passage;
+      this.passages.push(passage);
     }
-    this.finish();
+    this.postings = null;
   }
 
   addDocumentsFromDirectory(set) {
     for (const file of walk(set.path)) {
       const raw = readFileSync(file, "utf8");
       const label = relative(set.path, file).split(sep).join("/");
-      this.addDocument({ id: `${set.name}:${label}`, label, set: set.name, sourceLabel: set.sourceLabel ?? set.name, body: stripFrontMatter(raw) });
+      this.addDocument({
+        id: `${set.name}:${label}`, label, set: set.name, sourceLabel: set.sourceLabel ?? set.name, body: stripFrontMatter(raw),
+        indexExtra: set.indexLabels ? label.replace(/[/._-]+/g, " ") : "",
+      });
     }
   }
 
-  finish() {
-    this.df = new Map();
+  /** Build the inverted index once, on the first search after documents were added. */
+  build() {
+    if (this.postings) return;
+    this.postings = new Map();
     let total = 0;
-    for (const passage of this.passages) {
-      total += passage.tokens.length;
-      for (const token of new Set(passage.tokens)) this.df.set(token, (this.df.get(token) ?? 0) + 1);
+    this.lengths = new Uint32Array(this.passages.length);
+    for (let i = 0; i < this.passages.length; i += 1) {
+      const passage = this.passages[i];
+      const tokens = tokenize(`${passage.text} ${passage.indexExtra}`);
+      this.lengths[i] = tokens.length;
+      total += tokens.length;
+      const counts = new Map();
+      for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
+      for (const [token, tf] of counts) {
+        let list = this.postings.get(token);
+        if (!list) this.postings.set(token, (list = []));
+        list.push(i, tf);
+      }
     }
     this.avgLen = this.passages.length ? total / this.passages.length : 0;
   }
@@ -81,27 +103,51 @@ export class Corpus {
   search(question, limit = 5) {
     const terms = [...new Set(tokenize(question))];
     if (terms.length === 0 || this.passages.length === 0) return [];
+    this.build();
     const n = this.passages.length;
     const k1 = 1.5;
     const b = 0.75;
-    const hits = [];
-    for (const passage of this.passages) {
-      const counts = new Map();
-      for (const token of passage.tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
-      let score = 0;
-      let matched = 0;
-      for (const term of terms) {
-        const tf = counts.get(term);
-        if (!tf) continue;
-        matched += 1;
-        const df = this.df.get(term) ?? 0;
-        const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
-        score += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * passage.tokens.length) / (this.avgLen || 1))));
+    const scores = new Map();
+    for (const term of terms) {
+      const list = this.postings.get(term);
+      if (!list) continue;
+      const df = list.length / 2;
+      const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
+      for (let j = 0; j < list.length; j += 2) {
+        const index = list[j];
+        const tf = list[j + 1];
+        let entry = scores.get(index);
+        if (!entry) scores.set(index, (entry = { score: 0, matched: 0 }));
+        entry.matched += 1;
+        entry.score += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * this.lengths[index]) / (this.avgLen || 1))));
       }
-      if (matched > 0) hits.push({ passage, score, matched, coverage: matched / terms.length });
     }
-    hits.sort((a, b2) => b2.score - a.score);
+    const hits = [...scores].map(([index, { score, matched }]) => ({
+      index, passage: this.passages[index], score, matched, coverage: matched / terms.length,
+    }));
+    hits.sort((a, b2) => b2.score - a.score || a.index - b2.index);
     return hits.slice(0, limit);
+  }
+
+  /**
+   * The passage with its neighbors from the same document, up to about `maxChars`, as one exact span
+   * of the body. Returns the span's offsets so callers can drop overlapping results.
+   */
+  expand(passage, maxChars) {
+    const doc = this.docs.get(passage.docId);
+    let first = passage;
+    let last = passage;
+    const size = () => last.start + last.text.length - first.start;
+    for (;;) {
+      const grewAfter = last.next && size() + last.next.text.length <= maxChars;
+      if (grewAfter) last = last.next;
+      const grewBefore = first.previous && size() + first.previous.text.length <= maxChars;
+      if (grewBefore) first = first.previous;
+      if (!grewAfter && !grewBefore) break;
+    }
+    const start = first.start;
+    const end = last.start + last.text.length;
+    return { docId: passage.docId, label: passage.label, start, end, text: doc.body.slice(start, end) };
   }
 
   contains(docId, text) {

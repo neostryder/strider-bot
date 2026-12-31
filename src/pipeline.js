@@ -11,10 +11,14 @@ import { screenMessage } from "./screen.js";
  * The answering pipeline. `io` supplies two functions:
  *   post(ref, text)    posts a message in the thread the question came from
  *   notifyOwner(text)  tells the owner something that needs attention
+ *   typing(ref)        optional; shows that a reply is coming and returns a function that stops it
  * `approver.request(pending)` asks the owner to approve a draft.
+ *
+ * With `approval: "always"` every drafted reply waits for the owner. With `approval: "flagged"` a
+ * draft that passes the gate posts at once, and only a held or failed one reaches the owner.
  */
 export function createPipeline({ config, corpus, store, io, approver, now = () => new Date(), fetchImpl }) {
-  const approvedNote = () => `Draft approved by ${config.owner.name}.`;
+  const autonomous = config.approval === "flagged";
 
   async function handleQuestion({ asker, question, urgent, ref, history = [], attachments = [] }) {
     store.log("question", { asker: asker.name, urgent, length: question.length, files: attachments.length });
@@ -26,8 +30,10 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
       } catch (error) {
         store.log("attachment_refused", { asker: asker.name, reason: error.message, detail: error.detail });
         await io.post(ref, `I could not accept that file: ${error.message}.`);
-        const detail = error.detail ? ` (${error.detail})` : "";
-        await io.notifyOwner(`Strider did not answer ${asker.name}: ${error.message}${detail}`);
+        if (!autonomous) {
+          const detail = error.detail ? ` (${error.detail})` : "";
+          await io.notifyOwner(`Strider did not answer ${asker.name}: ${error.message}${detail}`);
+        }
         return { status: "attachment_refused" };
       }
     }
@@ -39,60 +45,123 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
   }
 
   async function answer({ asker, question, urgent, ref, history, loaded }) {
-    const screen = await screenMessage(config, loaded ? `${question}\n${loaded.screenText}` : question);
+    // Files and bot messages can carry text the asker did not write, so they are always screened.
+    const trusted = !config.screenHumanText && asker.kind === "human" && !loaded;
+    const screen = trusted ? { ok: true } : await screenMessage(config, loaded ? `${question}\n${loaded.screenText}` : question);
     if (!screen.ok) {
       store.log("screen_blocked", { asker: asker.name, held: screen.held, reason: screen.reason });
       await io.notifyOwner(`Strider ${screen.held ? "held" : "blocked"} a message from ${asker.name}: ${screen.reason}`);
       return { status: screen.held ? "held" : "blocked" };
     }
 
-    const quoted = loaded ? null : answerFromQuotes(corpus, question);
+    const quoted = loaded || !config.quotes ? null : answerFromQuotes(corpus, question);
     if (quoted && verifyQuotes(corpus, quoted.passages)) {
-      const gate = await gateReply(config, quoted.reply, "quote");
+      const gate = await gateReply(config, quoted.reply, "quote", question);
       if (gate.ok) {
         await io.post(ref, quoted.reply);
         store.log("quote_answer", { asker: asker.name, question, sources: quoted.sources });
         return { status: "answered", route: "quote" };
       }
-      // The quoted text is dropped. The question goes on to a draft that needs approval.
+      // The quoted text is dropped and the question goes on to a draft.
       store.log("quote_gate_failed", { asker: asker.name, reasons: gate.reasons, sources: quoted.sources });
     }
 
     return startDraft({ asker, question, urgent, ref, history, attachments: loaded?.items ?? [] });
   }
 
+  /** Turn passages the draft hook may read into one list with no overlapping spans. */
+  function collect(queries, context) {
+    const { passagesPerSearch, passageChars, maxContextChars } = config.limits;
+    for (const query of queries) {
+      context.searched.push(query);
+      for (const hit of corpus.search(query, passagesPerSearch)) {
+        const span = corpus.expand(hit.passage, passageChars);
+        const overlaps = context.spans.some((s) => s.docId === span.docId && s.start < span.end && span.start < s.end);
+        if (overlaps || context.chars + span.text.length > maxContextChars) continue;
+        context.spans.push(span);
+        context.chars += span.text.length;
+      }
+    }
+  }
+
+  /**
+   * Run the draft hook. It may answer with { text }, ask for the question to be left to the owner
+   * with { hold }, or ask for more of the corpus with { search: [query, ...] }. It is called again
+   * with the passages those searches found, and `final` is true on the last call. The hook never
+   * reads files itself, so the corpus is all it can draw from.
+   */
+  async function draftReply({ asker, question, history, attachments }) {
+    const context = { spans: [], chars: 0, searched: [] };
+    collect([question], context);
+    let state;
+    for (let round = 1; round <= config.limits.searchRounds; round += 1) {
+      const final = round === config.limits.searchRounds;
+      const result = await runHook(config.hooks.draft, {
+        question, asker: asker.name, history, attachments, round, final, state,
+        searched: context.searched,
+        passages: context.spans.map((s) => ({ source: s.label, text: s.text })),
+      });
+      if (typeof result.hold === "string" && result.hold) return { hold: result.hold };
+      const queries = Array.isArray(result.search)
+        ? result.search.filter((q) => typeof q === "string" && q.trim()).slice(0, config.limits.searchesPerRound)
+        : [];
+      if (queries.length === 0 || final) {
+        return { text: typeof result.text === "string" ? result.text.trim() : "", rounds: round };
+      }
+      state = result.state;
+      collect(queries, context);
+    }
+    return { text: "" };
+  }
+
   async function startDraft({ asker, question, urgent, ref, history, attachments }) {
     const quiet = inQuietHours(now(), config.timing);
     const ownerName = config.owner.name;
-    await io.post(ref, quiet && !urgent
-      ? `${ownerName} is offline overnight. I have noted your question, and the answer will come in the morning.`
-      : `${ownerName} has been asked about this. I will post the answer here once it is approved.`);
-    store.log("holding", { asker: asker.name, quiet, urgent });
+    if (!autonomous) {
+      await io.post(ref, quiet && !urgent
+        ? `${ownerName} is offline overnight. I have noted your question, and the answer will come in the morning.`
+        : `${ownerName} has been asked about this. I will post the answer here once it is approved.`);
+      store.log("holding", { asker: asker.name, quiet, urgent });
+    }
 
     if (!config.hooks.draft) {
       await io.notifyOwner(`${asker.name} asked something with no pre-cleared answer: ${question}`);
       return { status: "holding", route: "none" };
     }
 
-    const hits = corpus.search(question, 5).map((hit) => ({ source: hit.passage.label, text: hit.passage.text }));
-    let draft;
+    const stopTyping = autonomous ? io.typing?.(ref) : undefined;
+    let drafted;
+    let gate;
     try {
-      const result = await runHook(config.hooks.draft, { question, passages: hits, history, attachments });
-      draft = typeof result.text === "string" ? result.text.trim() : "";
+      drafted = await draftReply({ asker, question, history, attachments });
+      if (drafted.text) gate = await gateReply(config, drafted.text, "draft", question);
     } catch (error) {
       store.log("draft_failed", { asker: asker.name, reason: error.message });
       return giveUp(ref, asker, question, `Drafting failed: ${error.message}`, { status: "draft_failed" });
+    } finally {
+      stopTyping?.();
     }
+
+    if (drafted.hold) {
+      store.log("held_for_owner", { asker: asker.name, question, reason: drafted.hold });
+      return handOver(ref, asker, question, `Held for you: ${drafted.hold}`, { status: "handed_over", route: "draft" });
+    }
+    const draft = drafted.text;
     if (!draft) {
       store.log("draft_empty", { asker: asker.name });
       return giveUp(ref, asker, question, "The draft came back empty.", { status: "draft_failed" });
     }
 
-    const gate = await gateReply(config, draft, "draft");
     if (!gate.ok) {
       store.log("draft_gate_failed", { asker: asker.name, reasons: gate.reasons });
-      return giveUp(ref, asker, question, `A draft failed the gate and was not offered for approval: ${gate.reasons.join("; ")}`,
+      return handOver(ref, asker, question, `A draft failed the gate and was not posted: ${gate.reasons.join("; ")}`,
         { status: "gate_failed", route: "draft" });
+    }
+
+    if (autonomous) {
+      await io.post(ref, draft);
+      store.log("answered", { asker: asker.name, question, answer: draft, rounds: drafted.rounds });
+      return { status: "answered", route: "draft" };
     }
 
     const pending = {
@@ -106,9 +175,17 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     return { status: "pending", id: pending.id };
   }
 
+  /** The question is left to the owner: say so to the asker and pass it on. */
+  async function handOver(ref, asker, question, why, result) {
+    await io.post(ref, `That one is for ${config.owner.name} to answer. I have passed your question on.`);
+    const link = ref?.url ? `\n${ref.url}` : "";
+    await io.notifyOwner(`${why}\nQuestion from ${asker.name}: ${question}${link}`);
+    return result;
+  }
+
   /** Nothing is waiting for approval, so say where the answer will come from instead. */
   async function giveUp(ref, asker, question, why, result) {
-    await io.post(ref, `I could not prepare an answer to this one. ${config.owner.name} has your question and will answer it in the Exchange.`);
+    await io.post(ref, `I could not put an answer together this time. I have passed your question to ${config.owner.name}.`);
     await io.notifyOwner(`${why}\nQuestion from ${asker.name}: ${question}`);
     return result;
   }
@@ -118,7 +195,7 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     if (!pending) return { status: "unknown" };
 
     if (decision.action === "approve") {
-      await io.post(pending.ref, `${pending.draft}\n\n${approvedNote()}`);
+      await io.post(pending.ref, pending.draft);
       store.removePending(id);
       await clearPage(pending);
       store.log("approved", { id, asker: pending.asker, question: pending.question, answer: pending.draft });
@@ -128,13 +205,13 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     if (decision.action === "edit") {
       const text = String(decision.text ?? "").trim();
       if (!text) return { status: "empty_edit" };
-      const gate = await gateReply(config, text, "edit");
+      const gate = await gateReply(config, text, "edit", pending.question);
       if (!gate.ok) {
         store.log("edit_gate_failed", { id, reasons: gate.reasons });
         await io.notifyOwner(`Your edit did not pass the gate: ${gate.reasons.join("; ")}. The draft is still waiting.`);
         return { status: "gate_failed" };
       }
-      await io.post(pending.ref, `${text}\n\n${approvedNote()}`);
+      await io.post(pending.ref, text);
       store.removePending(id);
       await clearPage(pending);
       store.addTaught({ question: pending.question, answer: text, taughtAt: now().toISOString() });
