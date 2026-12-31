@@ -7,8 +7,11 @@ Keeps Strider running from its install folder.
 Reads launch.json in the data folder:
   config          path of config.json
   tokenCommand    command that prints the bot token on standard output
-  refreshCommand  optional command run before each start, for example to rebuild the corpus
-  restartHours    hours one run lasts before a restart reloads the documents (default 24)
+  refreshCommand  optional command that brings the documents up to date. It runs while the bot is running,
+                  once after the launcher starts and then every refreshHours, and the bot then reloads the
+                  documents on its own. Only the first run, before any refresh has succeeded, makes the bot
+                  wait for it.
+  refreshHours    hours between refreshes (default 24)
 The token is held in memory and passed only to the bot process.
 #>
 param(
@@ -36,18 +39,34 @@ function Invoke-LaunchCommand([object[]]$Command) {
     return $out
 }
 
+# This file is touched after each successful refresh, and the bot watches it to know when to reload the documents.
+$stamp = Join-Path $DataDir 'library.stamp'
+
+# Runs a refresh and returns when the next one is due; a failed refresh is tried again after an hour.
+function Update-Library($Launch) {
+    $hours = if ($Launch.refreshHours) { [double]$Launch.refreshHours } else { 24 }
+    try {
+        if ($Launch.refreshCommand) { Invoke-LaunchCommand $Launch.refreshCommand | ForEach-Object { Write-LaunchLog "refresh: $_" } }
+        Set-Content -Path $stamp -Value (Get-Date -Format o)
+        return (Get-Date).AddHours($hours)
+    }
+    catch {
+        Write-LaunchLog "refresh failed, keeping the last documents: $($_.Exception.Message)"
+        return (Get-Date).AddHours([Math]::Min(1, $hours))
+    }
+}
+
 $delay = 60
+$due = [datetime]::MinValue
 while ($true) {
     $started = Get-Date
     try {
         $launch = Get-Content (Join-Path $DataDir 'launch.json') -Raw | ConvertFrom-Json
-        if ($launch.refreshCommand) {
-            try { Invoke-LaunchCommand $launch.refreshCommand | ForEach-Object { Write-LaunchLog "refresh: $_" } }
-            catch { Write-LaunchLog "refresh failed, keeping the last documents: $($_.Exception.Message)" }
-        }
+        if ($launch.refreshCommand -and -not (Test-Path $stamp)) { $due = Update-Library $launch }
         $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
         $env:STRIDER_CONFIG = $launch.config
         $env:DISCORD_TOKEN = "$(Invoke-LaunchCommand $launch.tokenCommand)".Trim()
+        $env:STRIDER_RELOAD_FILE = $stamp
         try {
             $process = Start-Process -FilePath $node -ArgumentList "`"$(Join-Path $PSScriptRoot 'src\index.js')`"" -WorkingDirectory $PSScriptRoot `
                 -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $logs 'bot.out.log') `
@@ -55,12 +74,10 @@ while ($true) {
         }
         finally { Remove-Item Env:DISCORD_TOKEN -ErrorAction SilentlyContinue }
         Write-LaunchLog "started, process $($process.Id)"
-        $hours = if ($launch.restartHours) { [double]$launch.restartHours } else { 24 }
-        if (-not $process.WaitForExit([int]($hours * 3600000))) {
-            Stop-Process -Id $process.Id -Force
-            Write-LaunchLog 'restarting to reload documents'
-            $delay = 60
-            continue
+        while (-not $process.HasExited) {
+            if ((Get-Date) -ge $due) { $due = Update-Library $launch; continue }
+            $wait = [Math]::Min(($due - (Get-Date)).TotalMilliseconds, 3600000)
+            $null = $process.WaitForExit([int][Math]::Max($wait, 1000))
         }
         Write-LaunchLog "bot exited with code $($process.ExitCode)"
     }

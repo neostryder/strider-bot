@@ -66,6 +66,14 @@ export class Corpus {
     this.postings = null;
   }
 
+  /** Takes over the documents of another collection, so every part of the program holding this object sees the new documents. */
+  replaceWith(other) {
+    this.docs = other.docs;
+    this.passages = other.passages;
+    this.postings = null;
+    this.avgLen = 0;
+  }
+
   addDocumentsFromDirectory(set) {
     for (const file of walk(set.path)) {
       const raw = readFileSync(file, "utf8");

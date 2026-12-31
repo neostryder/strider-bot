@@ -7,6 +7,7 @@ import { buildDigest, eventsSince } from "./digest.js";
 import { runHook } from "./hooks.js";
 import { createPipeline } from "./pipeline.js";
 import { RateLimiter } from "./ratelimit.js";
+import { watchCorpus } from "./reload.js";
 import { digestDue, localParts } from "./schedule.js";
 import { Store } from "./store.js";
 
@@ -20,13 +21,22 @@ if (!token) {
 
 const config = loadConfig(configPath);
 const store = new Store(config.statePath);
-const corpus = loadCorpus(config.corpus);
-for (const [index, entry] of store.taught.entries()) {
-  corpus.addDocument({
-    id: `taught:${index + 1}`, label: "an earlier approved answer", set: "taught",
-    sourceLabel: "answers Aaron approved before", body: entry.answer, indexExtra: entry.question,
-  });
+
+function readCorpus() {
+  const corpus = loadCorpus(config.corpus);
+  for (const [index, entry] of store.taught.entries()) {
+    corpus.addDocument({
+      id: `taught:${index + 1}`, label: "an earlier approved answer", set: "taught",
+      sourceLabel: "answers Aaron approved before", body: entry.answer, indexExtra: entry.question,
+    });
+  }
+  return corpus;
 }
+
+const corpus = readCorpus();
+const reloadCorpus = watchCorpus({
+  stampPath: process.env.STRIDER_RELOAD_FILE, corpus, load: readCorpus, log: (type, data) => store.log(type, data),
+});
 const limiter = new RateLimiter(config.limits.questionsPerHour, 3_600_000);
 
 let pipeline;
@@ -55,6 +65,7 @@ async function publishDigest() {
 
 async function tick() {
   try {
+    reloadCorpus();
     await pipeline.sweepHolding();
     await pipeline.escalate();
     await publishDigest();

@@ -136,11 +136,11 @@ The installed launcher, `install/run-strider.ps1`, reads `launch.json` in the da
 
 - `config`: the path of `config.json`.
 - `tokenCommand`: a command, written as a list of strings, that prints the bot token.
-- `refreshCommand` (optional): a command to run before each start, for example to rebuild the corpus folders.
-- `restartHours` (default 24): the hours between restarts. Each restart reloads the documents.
+- `refreshCommand` (optional): This command brings the corpus folders up to date. The launcher runs it while the bot is running, once after the launcher starts and then every `refreshHours` hours. When the command succeeds, the bot reloads the documents on its own within about a minute, with no restart. The bot waits for the command to finish before connecting only on the very first start, before any refresh has ever succeeded.
+- `refreshHours` (default 24): This is the number of hours between refreshes. The launcher tries a failed refresh again after an hour.
 
 The launcher restarts the bot after a crash with a growing delay and keeps logs in the data folder's `logs` folder.
 
 ## Tests
 
-`pnpm test` runs 72 tests with Node's built-in test runner.
+`pnpm test` runs 75 tests with Node's built-in test runner.
