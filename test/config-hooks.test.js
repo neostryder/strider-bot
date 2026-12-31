@@ -35,7 +35,7 @@ test("the gate fails closed when its hook breaks", async () => {
 
 test("config needs one owner, an allow-list, and the screen and gate hooks", () => {
   const base = {
-    channelId: "c", allow: [{ id: "1", name: "Aaron", owner: true }],
+    channelId: "c", allow: [{ id: "1", name: "Olive", owner: true }],
     hooks: { screen: { command: ["x"] }, gate: { command: ["y"] } },
   };
   assert.ok(parseConfig(base));

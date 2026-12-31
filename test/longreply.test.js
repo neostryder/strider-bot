@@ -14,7 +14,7 @@ function setup(result) {
   const posts = [];
   const io = { post: async (ref, text, file) => { posts.push({ text, file }); }, notifyOwner: async () => {} };
   const pipeline = createPipeline({ config, corpus: new Corpus(), store: new Store(tempDir()), io, approver: {} });
-  const ask = () => pipeline.handleQuestion({ asker: { name: "Nate" }, question: "How?", urgent: false, ref: {} });
+  const ask = () => pipeline.handleQuestion({ asker: { name: "Robin" }, question: "How?", urgent: false, ref: {} });
   return { ask, posts };
 }
 

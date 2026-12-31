@@ -15,8 +15,8 @@ The gate checks every passage against a list of patterns and asks a judge model 
 
 function build() {
   const corpus = new Corpus();
-  corpus.addDocument({ id: "a", label: "Aaron/sync.md", set: "exchange", sourceLabel: "published Exchange posts", body: SYNC });
-  corpus.addDocument({ id: "b", label: "Aaron/prose.md", set: "exchange", sourceLabel: "published Exchange posts", body: OTHER });
+  corpus.addDocument({ id: "a", label: "Olive/sync.md", set: "notes", sourceLabel: "published notes", body: SYNC });
+  corpus.addDocument({ id: "b", label: "Olive/prose.md", set: "notes", sourceLabel: "published notes", body: OTHER });
   return corpus;
 }
 
@@ -24,9 +24,9 @@ test("a matching question gets exact quotes with a source", () => {
   const corpus = build();
   const answer = answerFromQuotes(corpus, "How does the service file an issue from a forum post?");
   assert.ok(answer);
-  assert.match(answer.reply, /^From published Exchange posts:/);
+  assert.match(answer.reply, /^From published notes:/);
   assert.match(answer.reply, /> The service wraps the gh command line tool/);
-  assert.match(answer.reply, /Source: Aaron\/sync\.md/);
+  assert.match(answer.reply, /Source: Olive\/sync\.md/);
   assert.ok(verifyQuotes(corpus, answer.passages));
 });
 
@@ -58,10 +58,10 @@ test("a changed source fails verification", () => {
 test("a taught answer is found by the question it was taught for", () => {
   const corpus = build();
   corpus.addDocument({
-    id: "taught:1", label: "an earlier approved answer", set: "taught", sourceLabel: "answers Aaron approved before",
+    id: "taught:1", label: "an earlier approved answer", set: "taught", sourceLabel: "answers Olive approved before",
     body: "Run the announcer once first, so it records existing releases without posting them.", indexExtra: "How do I start the release announcer?",
   });
   const answer = answerFromQuotes(corpus, "How do I start the release announcer?");
   assert.ok(answer);
-  assert.match(answer.reply, /^From answers Aaron approved before:/);
+  assert.match(answer.reply, /^From answers Olive approved before:/);
 });

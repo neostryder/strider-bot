@@ -66,7 +66,7 @@ export function createDiscord({ config, store, limiter, getPipeline }) {
 
   const approver = {
     async request(pending) {
-      const header = `${pending.urgent ? "URGENT. " : ""}${pending.asker} asked in the Exchange channel:`;
+      const header = `${pending.urgent ? "URGENT. " : ""}${pending.asker} asked in the Q&A channel:`;
       const files = pending.files?.length ? `\nAttached: ${pending.files.join(", ")}` : "";
       const link = pending.ref.url ? `\n${pending.ref.url}` : "";
       const document = pending.document ? `\n\n--- ${pending.document.name} ---\n${pending.document.text}` : "";

@@ -1,4 +1,4 @@
-/** True when `date` falls in quiet hours, using a fixed UTC offset (Arizona time has no daylight saving). */
+/** True when `date` falls in quiet hours, using a fixed UTC offset. */
 export function inQuietHours(date, timing) {
   const hour = (date.getUTCHours() + timing.utcOffsetHours + 24) % 24;
   const { quietStartHour: start, quietEndHour: end } = timing;

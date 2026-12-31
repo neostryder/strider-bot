@@ -77,7 +77,7 @@ test("an ocr hook that fails refuses the image without exposing the error", asyn
 function setup() {
   const corpus = new Corpus();
   corpus.addDocument({
-    id: "a", label: "Aaron/sync.md", set: "exchange", sourceLabel: "published Exchange posts",
+    id: "a", label: "Olive/sync.md", set: "notes", sourceLabel: "published notes",
     body: "The service wraps the gh command line tool and files an issue for every forum post that passes screening.",
   });
   const posts = [];
@@ -89,7 +89,7 @@ function setup() {
     approver: { request: async (pending) => { requests.push(pending); } },
   });
   const ask = (attachment) => pipeline.handleQuestion({
-    asker: { name: "Nate" }, urgent: false, ref: "thread-1", attachments: [attachment],
+    asker: { name: "Robin" }, urgent: false, ref: "thread-1", attachments: [attachment],
     question: "How does the service file an issue for a forum post?",
   });
   return { ask, files, posts, requests };

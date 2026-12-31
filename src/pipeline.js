@@ -231,14 +231,14 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
       store.addTaught({ question: pending.question, answer: text, taughtAt: now().toISOString() });
       corpus.addDocument({
         id: `taught:${store.taught.length}`, label: "an earlier approved answer", set: "taught",
-        sourceLabel: "answers Aaron approved before", body: text, indexExtra: pending.question,
+        sourceLabel: `answers ${config.owner.name} approved before`, body: text, indexExtra: pending.question,
       });
       store.log("edited", { id, asker: pending.asker, question: pending.question, answer: text });
       return { status: "edited" };
     }
 
     if (decision.action === "reject") {
-      await io.post(pending.ref, `${config.owner.name} chose to answer this in the Exchange instead.`);
+      await io.post(pending.ref, `${config.owner.name} chose to answer this another way instead.`);
       store.removePending(id);
       await clearPage(pending);
       store.log("rejected", { id, asker: pending.asker, question: pending.question });
@@ -254,7 +254,7 @@ export function createPipeline({ config, corpus, store, io, approver, now = () =
     let posted = 0;
     for (const pending of store.pending.values()) {
       if (pending.followedUp || new Date(pending.createdAt).getTime() > cutoff) continue;
-      await io.post(pending.ref, `${config.owner.name} has not been able to review this yet. The answer will come as a post in the Exchange.`);
+      await io.post(pending.ref, `${config.owner.name} has not been able to review this yet. The answer will come later.`);
       store.savePending({ ...pending, followedUp: true });
       store.log("holding_followup", { id: pending.id, asker: pending.asker });
       posted += 1;

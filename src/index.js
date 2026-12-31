@@ -27,7 +27,7 @@ function readCorpus() {
   for (const [index, entry] of store.taught.entries()) {
     corpus.addDocument({
       id: `taught:${index + 1}`, label: "an earlier approved answer", set: "taught",
-      sourceLabel: "answers Aaron approved before", body: entry.answer, indexExtra: entry.question,
+      sourceLabel: `answers ${config.owner.name} approved before`, body: entry.answer, indexExtra: entry.question,
     });
   }
   return corpus;

@@ -23,7 +23,7 @@ function setup() {
     approver: { request: async () => {} },
   });
   const ask = (urgent = false) => pipeline.handleQuestion({
-    asker: { name: "Nate" }, question: "What is the plan?", urgent, ref: "thread-1",
+    asker: { name: "Robin" }, question: "What is the plan?", urgent, ref: "thread-1",
   });
   const later = (minutes) => { clock.at = new Date(clock.at.getTime() + minutes * 60_000); };
   return { pipeline, store, config, clock, ask, later };
@@ -60,9 +60,9 @@ test("the digest covers events since the last one, across the UTC date line", ()
   const events = [
     { ts: "2026-12-05T03:00:00Z", type: "question" },
     { ts: "2026-12-06T02:00:00Z", type: "question" },
-    { ts: "2026-12-06T03:30:00Z", type: "quote_answer", asker: "Nate", question: "q", sources: ["a.md"] },
+    { ts: "2026-12-06T03:30:00Z", type: "quote_answer", asker: "Robin", question: "q", sources: ["a.md"] },
   ];
   const due = eventsSince(events, "2026-12-05T04:00:00Z", new Date("2026-12-06T04:00:00Z"));
   assert.equal(due.length, 2);
-  assert.match(buildDigest(due, "2026-12-05", "Aaron"), /Questions asked: 1\n- Answered from cleared documents: 1/);
+  assert.match(buildDigest(due, "2026-12-05", "Olive"), /Questions asked: 1\n- Answered from cleared documents: 1/);
 });

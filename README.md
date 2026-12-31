@@ -19,7 +19,7 @@ These steps apply in both approval modes:
 ### With `"approval": "always"` (default)
 
 - Strider posts a short holding message while the draft is prepared. The owner gets the draft in a DM with buttons to approve, edit, or reject it. The DM also shows the attached file names and a link to the message. The draft posts only after the owner approves it. An edited answer passes the gate first and is remembered, so the same question gets it instantly next time, unless it has an attachment.
-- If drafting fails, comes back empty, or the draft fails the gate, Strider says the owner will answer in the Exchange and sends the owner the question and the reason.
+- If drafting fails or comes back empty, or if the draft fails the gate, Strider tells the channel that no answer could be put together and that the question was passed to the owner, and it sends the owner the question and the reason.
 - Quiet hours run from 22:00 to 07:00 at the configured UTC offset. A question in that window gets a note that the owner is offline overnight. A question starting with the urgent marker (default `URGENT:`) skips that wait.
 - The optional approve hook pages the owner when a draft has waited 15 minutes, or at once for an urgent question. A normal question is not paged during quiet hours. The owner gets at most 6 pages in any 24 hours.
 - If a draft has no decision after 120 minutes, Strider posts that the answer will come another way.

@@ -15,9 +15,9 @@ export function makeConfig(overrides = {}) {
   return parseConfig({
     channelId: "chan-1",
     allow: [
-      { id: "1", name: "Aaron", kind: "human", owner: true },
-      { id: "2", name: "Nate", kind: "human" },
-      { id: "3", name: "Archer", kind: "bot" },
+      { id: "1", name: "Olive", kind: "human", owner: true },
+      { id: "2", name: "Robin", kind: "human" },
+      { id: "3", name: "Helper", kind: "bot" },
     ],
     hooks: { screen: nodeHook(OK_SCREEN), gate: nodeHook(OK_GATE), draft: nodeHook(DRAFT) },
     ...overrides,

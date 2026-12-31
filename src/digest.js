@@ -5,7 +5,7 @@ export function eventsSince(events, sinceIso, now) {
 }
 
 /**
- * Build the daily digest of the live Q&A as a short brief for the Exchange.
+ * Build the daily digest of the live Q&A as a short markdown brief for the optional digest hook.
  * It lists every answer that was posted. Blocked or held messages are counted, never quoted.
  */
 export function buildDigest(events, dateText, ownerName) {
@@ -28,7 +28,7 @@ export function buildDigest(events, dateText, ownerName) {
     `- Passed to ${ownerName} to answer: ${count("held_for_owner")}`,
     `- Drafts approved by ${ownerName}: ${count("approved")}`,
     `- Drafts edited by ${ownerName} before posting: ${count("edited")}`,
-    `- Declined for the Exchange instead: ${count("rejected")}`,
+    `- Declined, to be answered another way: ${count("rejected")}`,
     `- Messages held or blocked by screening: ${count("screen_blocked")}`,
     "",
   ];

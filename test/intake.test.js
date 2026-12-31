@@ -69,7 +69,7 @@ test("a seventh question in an hour is limited", () => {
   assert.equal(decide(message({ authorId: "1" }), shared).action, "handle");
 });
 
-test("quiet hours use a fixed Arizona offset", () => {
+test("quiet hours use a fixed offset", () => {
   const timing = { quietStartHour: 22, quietEndHour: 7, utcOffsetHours: -7 };
   assert.equal(inQuietHours(new Date("2026-12-05T06:00:00Z"), timing), true);
   assert.equal(inQuietHours(new Date("2026-12-05T15:00:00Z"), timing), false);

@@ -1,4 +1,4 @@
-/** Local date (YYYY-MM-DD) and hour at a fixed UTC offset, so Arizona time needs no time zone data. */
+/** Local date (YYYY-MM-DD) and hour at a fixed UTC offset. */
 export function localParts(date, utcOffsetHours) {
   const shifted = new Date(date.getTime() + utcOffsetHours * 3_600_000);
   return { dateText: shifted.toISOString().slice(0, 10), hour: shifted.getUTCHours() };

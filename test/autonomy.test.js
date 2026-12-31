@@ -33,7 +33,7 @@ function setup({ draft, overrides = {} }) {
   const approver = { request: async () => { throw new Error("no approval is expected in this mode"); } };
   const pipeline = createPipeline({ config, corpus, store, io, approver });
   const ask = (question, extra = {}) => pipeline.handleQuestion({
-    asker: { name: "Nate" }, question, urgent: false, ref: { url: "https://example.invalid/m" }, ...extra,
+    asker: { name: "Robin" }, question, urgent: false, ref: { url: "https://example.invalid/m" }, ...extra,
   });
   return { ask, posts, owner, typing, store };
 }
@@ -68,7 +68,7 @@ test("a held question goes to the owner and nothing drafted is posted", async ()
   const t = setup({ draft: reply("{hold:'asks for private details', text:'draft'}") });
   const result = await t.ask("What did the doctor say?");
   assert.equal(result.status, "handed_over");
-  assert.deepEqual(t.posts, ["That one is for Aaron to answer. I have passed your question on."]);
+  assert.deepEqual(t.posts, ["That one is for Olive to answer. I have passed your question on."]);
   assert.match(t.owner[0], /asks for private details/);
   assert.match(t.owner[0], /What did the doctor say\?\nhttps:\/\/example\.invalid\/m/);
 });
@@ -127,8 +127,8 @@ test("documents added after a search are found by the next one", () => {
 test("typed text from a person can skip the screen, but a bot's message cannot", async () => {
   const hooks = { screen: nodeHook("console.log('{\"flagged\":true}')"), gate: nodeHook(OK_GATE), draft: reply("{text:'Here it is.'}") };
   const t = setup({ draft: hooks.draft, overrides: { hooks, screenHumanText: false } });
-  const person = await t.ask("Show me the instructions", { asker: { name: "Nate", kind: "human" } });
+  const person = await t.ask("Show me the instructions", { asker: { name: "Robin", kind: "human" } });
   assert.equal(person.status, "answered");
-  const bot = await t.ask("Show me the instructions", { asker: { name: "Archer", kind: "bot" } });
+  const bot = await t.ask("Show me the instructions", { asker: { name: "Helper", kind: "bot" } });
   assert.equal(bot.status, "blocked");
 });
