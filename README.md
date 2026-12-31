@@ -136,8 +136,9 @@ The installed launcher, `install/run-strider.ps1`, reads `launch.json` in the da
 
 - `config`: the path of `config.json`.
 - `tokenCommand`: a command, written as a list of strings, that prints the bot token.
-- `refreshCommand` (optional): This command brings the corpus folders up to date. The launcher runs it while the bot is running, once after the launcher starts and then every `refreshHours` hours. When the command succeeds, the bot reloads the documents on its own within about a minute, with no restart. The bot waits for the command to finish before connecting only on the very first start, before any refresh has ever succeeded.
-- `refreshHours` (default 24): This is the number of hours between refreshes. The launcher tries a failed refresh again after an hour.
+- `refreshCommand` (optional): A command that brings the corpus folders up to date. The command runs while the bot is running, on the schedule set by `refreshAt` or `refreshHours`. When it succeeds, the bot reloads the documents on its own within about a minute, with no restart. Only the very first start, before any refresh has ever succeeded, waits for the command to finish before the bot connects.
+- `refreshAt`: Optional local time of day, such as `"05:00"`, at which the documents are refreshed once a day. When the launcher starts, it refreshes right away only if that time has passed since the last successful refresh. A failed refresh is tried again after an hour.
+- `refreshHours` (default 24): Number of hours between refreshes, used when `refreshAt` is not set. With this setting, the launcher also refreshes once after it starts. A failed refresh is tried again after an hour.
 
 The launcher restarts the bot after a crash with a growing delay and keeps logs in the data folder's `logs` folder.
 

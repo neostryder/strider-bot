@@ -11,7 +11,9 @@ Reads launch.json in the data folder:
                   once after the launcher starts and then every refreshHours, and the bot then reloads the
                   documents on its own. Only the first run, before any refresh has succeeded, makes the bot
                   wait for it.
-  refreshHours    hours between refreshes (default 24)
+  refreshAt       local time of day, such as 05:00, to refresh the documents once a day. A launcher start refreshes
+                  at once only if that time has passed since the last successful refresh.
+  refreshHours    hours between refreshes when refreshAt is not set (default 24)
 The token is held in memory and passed only to the bot process.
 #>
 param(
@@ -42,26 +44,44 @@ function Invoke-LaunchCommand([object[]]$Command) {
 # This file is touched after each successful refresh, and the bot watches it to know when to reload the documents.
 $stamp = Join-Path $DataDir 'library.stamp'
 
+function Get-NextRefresh($Launch) {
+    if ($Launch.refreshAt) {
+        $next = (Get-Date).Date + [TimeSpan]::Parse($Launch.refreshAt)
+        return $(if ($next -gt (Get-Date)) { $next } else { $next.AddDays(1) })
+    }
+    $hours = if ($Launch.refreshHours) { [double]$Launch.refreshHours } else { 24 }
+    return (Get-Date).AddHours($hours)
+}
+
 # Runs a refresh and returns when the next one is due; a failed refresh is tried again after an hour.
 function Update-Library($Launch) {
-    $hours = if ($Launch.refreshHours) { [double]$Launch.refreshHours } else { 24 }
     try {
         if ($Launch.refreshCommand) { Invoke-LaunchCommand $Launch.refreshCommand | ForEach-Object { Write-LaunchLog "refresh: $_" } }
         Set-Content -Path $stamp -Value (Get-Date -Format o)
-        return (Get-Date).AddHours($hours)
+        return Get-NextRefresh $Launch
     }
     catch {
         Write-LaunchLog "refresh failed, keeping the last documents: $($_.Exception.Message)"
-        return (Get-Date).AddHours([Math]::Min(1, $hours))
+        $retry = (Get-Date).AddHours(1)
+        $next = Get-NextRefresh $Launch
+        return $(if ($next -lt $retry) { $next } else { $retry })
     }
 }
 
 $delay = 60
-$due = [datetime]::MinValue
+$due = $null
 while ($true) {
     $started = Get-Date
     try {
         $launch = Get-Content (Join-Path $DataDir 'launch.json') -Raw | ConvertFrom-Json
+        if ($null -eq $due) {
+            # With a set time, a start refreshes at once only if that time passed since the last refresh.
+            $due = [datetime]::MinValue
+            if ($launch.refreshAt -and (Test-Path $stamp)) {
+                $next = Get-NextRefresh $launch
+                if ((Get-Item $stamp).LastWriteTime -ge $next.AddDays(-1)) { $due = $next }
+            }
+        }
         if ($launch.refreshCommand -and -not (Test-Path $stamp)) { $due = Update-Library $launch }
         $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
         $env:STRIDER_CONFIG = $launch.config
